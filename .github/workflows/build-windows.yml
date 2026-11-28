@@ -1,0 +1,210 @@
+# Builds the unsigned R3 Code Windows x64 preview from rohit3a/t3code on a hosted
+# Windows runner, installs it beside official T3 Code and smoke-tests it there. With
+# upload=true, a second job attaches it to the tag's existing draft release, which
+# the macOS or Linux set must already have created.
+#
+#   gh workflow run build-windows.yml -R rohit3a/r3-code-releases \
+#     -f tag=<v...r3.N> -f commit=<40-hex rohit3a/t3code sha> -f upload=false
+#
+# Only a dispatch runs it, never a pull request, and it uses only this repository's
+# GITHUB_TOKEN. Nothing is signed.
+name: Build R3 Code for Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "R3 release tag, e.g. v0.1.14-nightly.20261127.5359.r3.6"
+        required: true
+        type: string
+      commit:
+        description: "Full 40-character rohit3a/t3code commit to build"
+        required: true
+        type: string
+      upload:
+        description: "Attach the verified installer to the tag's existing draft release"
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: build-windows-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and smoke-test
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Validate inputs
+        shell: pwsh
+        run: |
+          if ($env:COMMIT -cnotmatch '^[0-9a-f]{40}$') { throw "commit must be a full lowercase 40-character SHA" }
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+-(nightly\.[0-9]{8}\.[0-9]+\.)?r3\.[0-9]+$') {
+            throw "tag must look like vX.Y.Z-r3.N or vX.Y.Z-nightly.YYYYMMDD.BUILD.r3.N"
+          }
+
+      - name: Check out R3 Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: rohit3a/t3code
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          # The .repos tree holds gitlinks with no submodule entries, which checkout cannot fetch.
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      # setup-vp's own cache restores a Linux-shaped store on Windows, so cache pnpm's store directly.
+      - name: Set up Node and Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+
+      - name: Resolve package cache path
+        id: package_cache_path
+        shell: pwsh
+        run: '"path=$(vp pm cache dir)" >> $env:GITHUB_OUTPUT'
+
+      - name: Cache packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.package_cache_path.outputs.path }}
+          key: r3-windows-packages-v1-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      # node-pty links with Spectre-mitigated MSVC libraries; add them if the image lacks them.
+      - name: Ensure MSVC Spectre libraries
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "No Visual Studio with the x64 C++ tools" }
+          $toolset = Get-ChildItem (Join-Path $install 'VC\Tools\MSVC') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          $spectre = Join-Path $toolset.FullName 'lib\spectre\x64'
+          if (Test-Path $spectre) { Write-Host "Spectre libraries present: $spectre"; exit 0 }
+          Write-Host "Installing Spectre libraries into $install"
+          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vs_installer.exe'
+          $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+            'modify', '--installPath', "`"$install`"",
+            '--add', 'Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre',
+            '--quiet', '--norestart', '--nocache'
+          )
+          if ($process.ExitCode -notin 0, 3010) { throw "vs_installer exited $($process.ExitCode)" }
+          if (-not (Test-Path $spectre)) { throw "Spectre libraries still missing at $spectre" }
+
+      - name: Install dependencies
+        run: vp install
+
+      # The smoke test installs official T3 Code first, to prove R3 installs and uninstalls beside it.
+      - name: Download official T3 Code
+        id: official
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 't3-official'
+          gh release download --repo pingdotgg/t3code --pattern 'T3-Code-*-x64.exe' --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw "gh release download exited $LASTEXITCODE" }
+          $installers = @(Get-ChildItem -LiteralPath $dir -Filter 'T3-Code-*-x64.exe' -File)
+          if ($installers.Count -ne 1) { throw "expected one official x64 installer, found $($installers.Count)" }
+          $installer = $installers[0].FullName
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer
+          Write-Host "$installer is $($installers[0].Length) bytes, signature $($signature.Status) by $($signature.SignerCertificate.Subject)"
+          "installer=$installer" >> $env:GITHUB_OUTPUT
+
+      - name: Build and smoke-test the installer
+        shell: pwsh
+        env:
+          OFFICIAL_INSTALLER: ${{ steps.official.outputs.installer }}
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'r3-smoke'
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          node scripts/r3-release-windows.ts `
+            --tag $env:TAG `
+            --commit $env:COMMIT `
+            --output-dir (Join-Path $env:RUNNER_TEMP 'r3-windows') `
+            --official-installer $env:OFFICIAL_INSTALLER `
+            --scratch-dir $scratch
+          if ($LASTEXITCODE -ne 0) { throw "r3-release-windows exited $LASTEXITCODE" }
+
+      - name: Upload the verified set
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-windows-x64
+          path: |
+            ${{ runner.temp }}/r3-windows/R3-Code-*-x64.exe
+            ${{ runner.temp }}/r3-windows/r3-release.json
+            ${{ runner.temp }}/r3-windows/r3-windows-smoke.json
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload smoke-test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r3-windows-diagnostics
+          path: |
+            ${{ runner.temp }}/r3-windows/r3-windows-smoke.json
+            ${{ runner.temp }}/r3-windows/builder-debug.yml
+            ${{ runner.temp }}/r3-smoke/*/.r3-code/userdata/logs/
+          if-no-files-found: ignore
+
+  attach:
+    name: Attach to the draft release
+    needs: build
+    if: inputs.upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check out R3 Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: rohit3a/t3code
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node and Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install
+
+      - name: Download the verified set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: r3-windows-x64
+          path: ${{ runner.temp }}/r3-windows
+
+      - name: Attach it to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/r3-release.ts --draft --tag "$TAG" --output-dir "$RUNNER_TEMP/r3-windows"
