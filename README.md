@@ -1,2 +1,41 @@
-# r3-code-releases
-Signed R3 Code desktop releases and update feed
+# R3 Code
+
+R3 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) that adds **Bots**: persistent agents with their own thread, memory, playbooks and schedules. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+
+Everything else is T3 Code: the same threads, projects and providers. The fork is kept in sync with T3 Code's nightly releases.
+
+## Download (macOS)
+
+1. Open the [latest release](https://github.com/rohit3a/r3-code-releases/releases). R3 Code ships as nightly pre-releases.
+2. Download `R3-Code-<version>-arm64.dmg`.
+3. Open it and drag **R3 Code** into Applications.
+
+- **Requirements:** Apple Silicon (M-series) Macs only. There is no Intel build.
+- **Signing:** builds are signed with a Developer ID and notarized by Apple, so they open without security warnings.
+- **Updates:** R3 Code updates itself from this repository. It never uses T3 Code's update feed.
+
+## Download (Linux)
+
+1. From the same release, download `R3-Code-Nightly-x86_64.AppImage`. It runs on x64 only.
+2. Run `chmod +x R3-Code-Nightly-x86_64.AppImage`, then `./R3-Code-Nightly-x86_64.AppImage`.
+
+The AppImage updates itself the same way the Mac app does.
+
+## Alongside T3 Code
+
+You can keep T3 Code installed. R3 Code is a separate app with its own data in `~/.r3-code` and its own local port (3774), so the two never share or overwrite each other's state.
+
+## What Bots add
+
+- **Hatch:** a built-in bot that designs new bots with you. You approve each design before the bot is created.
+- **Playbooks and routines:** repeatable procedures a bot can run on demand or on a schedule.
+- **Memory:** each bot keeps its own notes between runs.
+- **Mentions and handoffs:** @mention a bot in any thread, or hand work from one bot to another.
+- **Approvals:** bots ask before acting, unless you choose otherwise.
+- **Connected apps:** optionally give a bot access to apps such as GitHub or Gmail through an MCP server you connect.
+
+Bots run on the providers you have already set up in T3 Code (for example Codex or Claude), with your own accounts.
+
+## Source
+
+The source code is at [rohit3a/t3code](https://github.com/rohit3a/t3code), on the `feat/bots-v1` branch. Each release's notes link to the exact commit it was built from. T3 Code is MIT-licensed.
