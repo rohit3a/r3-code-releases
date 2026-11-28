@@ -36,6 +36,10 @@ You can keep T3 Code installed. R3 Code is a separate app with its own data in `
 
 Bots run on the providers you have already set up in T3 Code (for example Codex or Claude), with your own accounts.
 
+## Contributing
+
+Pull requests are welcome, including features and ports such as Windows. Send them to [rohit3a/t3code](https://github.com/rohit3a/t3code) against the `feat/bots-v1` branch, never to upstream T3 Code. The [contributing guide](https://github.com/rohit3a/t3code/blob/feat/bots-v1/.github/CONTRIBUTING.md) has the build steps and checks. Report R3 bugs in [rohit3a/t3code issues](https://github.com/rohit3a/t3code/issues).
+
 ## Source
 
 The source code is at [rohit3a/t3code](https://github.com/rohit3a/t3code), on the `feat/bots-v1` branch. Each release's notes link to the exact commit it was built from. T3 Code is MIT-licensed.
