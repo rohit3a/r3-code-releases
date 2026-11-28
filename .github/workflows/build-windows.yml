@@ -169,6 +169,8 @@ jobs:
             ${{ runner.temp }}/r3-windows/builder-debug.yml
             ${{ runner.temp }}/r3-smoke/*/.r3-code/userdata/logs/
           if-no-files-found: ignore
+          # The profile's data lives under .r3-code, which is skipped by default.
+          include-hidden-files: true
 
   attach:
     name: Attach to the draft release
