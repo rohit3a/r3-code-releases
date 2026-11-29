@@ -1,0 +1,92 @@
+# Checks a pull request to rohit3a/t3code: merges it onto its base branch and runs R3's gates
+# (the Bots compatibility gate and the checks for every file the pull request changes).
+#
+#   gh workflow run pr-check.yml -R rohit3a/r3-code-releases -f pr=<number>
+#
+# The pull request's code is untrusted, so this job gets no secrets and no GitHub token, and it
+# writes nothing anywhere: the result is the run's status and its summary.
+# Cost: a standard ubuntu-24.04 runner on a public repository, which GitHub runs free; no Actions
+# artifacts or cache.
+name: Check an R3 pull request
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "rohit3a/t3code pull request number"
+        required: true
+        type: number
+      base:
+        description: "Branch to merge it onto"
+        required: true
+        type: string
+        default: feat/bots-v1
+
+permissions: {}
+
+concurrency:
+  group: pr-check-${{ inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: "R3 gates for #${{ inputs.pr }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {}
+    env:
+      PR: ${{ inputs.pr }}
+      BASE: ${{ inputs.base }}
+    steps:
+      - name: Merge the pull request onto its base
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "pr must be a number"; exit 1; }
+          [[ "$BASE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad base branch"; exit 1; }
+          git init --quiet .
+          git config user.name "R3 PR check"
+          git config user.email "pr-check@localhost"
+          git remote add origin https://github.com/rohit3a/t3code.git
+          git remote add upstream https://github.com/pingdotgg/t3code.git
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git fetch --quiet --filter=blob:none --no-tags origin "$BASE:refs/remotes/origin/$BASE" "pull/$PR/head:refs/pr/head"
+          git fetch --quiet --filter=blob:none --no-tags upstream main:refs/remotes/upstream/main
+          git checkout --quiet --detach "origin/$BASE"
+          git merge --no-ff --no-edit refs/pr/head
+          {
+            echo "### Pull request #$PR on $BASE"
+            echo
+            echo "- Base: \`$(git rev-parse "origin/$BASE")\`"
+            echo "- Pull request head: \`$(git rev-parse refs/pr/head)\`"
+            echo
+            echo "Files changed:"
+            echo '```'
+            git diff --stat "origin/$BASE" HEAD
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Flag dependency, workflow and script changes
+        run: |
+          set -euo pipefail
+          sensitive=$(git diff --name-only "origin/$BASE" HEAD | grep -E '(^|/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$|^\.github/|^scripts/|Dockerfile|\.sh$' || true)
+          if [ -n "$sensitive" ]; then
+            { echo; echo "**Review closely: this pull request changes dependencies, workflows or build scripts:**"; echo '```'; echo "$sensitive"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: package.json
+
+      - name: Install dependencies
+        run: |
+          npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          sudo apt-get install -y -qq libsecret-1-dev >/dev/null
+
+      - name: Bots compatibility gate
+        run: pnpm run bots:compat
+
+      - name: Checks for the changed files
+        run: node scripts/check-changed.ts "origin/$BASE"
