@@ -10,7 +10,7 @@
 #     -f tag=<v...r3.N> -f commit=<40-hex rohit3a/t3code sha> -f publish=true
 #
 # Cost: this repository is public, and every job uses a standard GitHub-hosted runner label
-# (ubuntu-24.04, macos-15, windows-2025), which GitHub runs free and unlimited for public
+# (ubuntu-24.04, macos-26, windows-2025), which GitHub runs free and unlimited for public
 # repositories. Nothing here uploads Actions artifacts or uses the Actions cache: each job hands
 # its files to the next through the draft release itself, so no Actions storage is used.
 #
@@ -102,7 +102,7 @@ jobs:
 
   mac:
     name: macOS app
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 180
     permissions:
       contents: write
