@@ -83,9 +83,13 @@ jobs:
       - name: Install pnpm and the smoke test's display
         run: |
           set -euo pipefail
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64 libxss1 libnotify4 >/dev/null
+
+      # The release script's own dependencies; it installs the build's separately.
+      - name: Install the release script's dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Build, smoke-test and draft the Linux set
         env:
@@ -117,8 +121,10 @@ jobs:
         with:
           node-version-file: package.json
 
-      - name: Install pnpm
-        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - name: Install pnpm and the release script's dependencies
+        run: |
+          npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile --ignore-scripts
 
       # Builds and verifies only; the draft step below uploads once the Linux job made the draft,
       # so two jobs never race to create it.
@@ -284,7 +290,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
 
       # Publishing re-verifies one platform's set against the draft, so fetch the Linux set the
@@ -331,7 +337,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
 
       - name: Run every test
