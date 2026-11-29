@@ -89,4 +89,6 @@ jobs:
         run: pnpm run bots:compat
 
       - name: Checks for the changed files
-        run: node scripts/check-changed.ts "origin/$BASE"
+        run: |
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          node scripts/check-changed.ts "origin/$BASE"
