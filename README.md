@@ -21,9 +21,18 @@ Everything else is T3 Code: the same threads, projects and providers. The fork i
 
 The AppImage updates itself the same way the Mac app does.
 
+## Download (Windows preview: unsigned and untested)
+
+1. From the same release, download `R3-Code-<version>-x64.exe`. It runs on x64 only.
+2. Run it. The installer is not code-signed, so Windows SmartScreen warns that it is from an unknown publisher. Click **More info**, then **Run anyway**.
+
+- **Preview:** each build passes an automated install, launch and uninstall test on Windows Server, but nobody has used it on a Windows 10 or 11 desktop yet. Please [report problems](https://github.com/rohit3a/t3code/issues).
+- **Updates:** the Windows build does not update itself yet. Download each new version from this page.
+- **Alongside T3 Code:** it installs as its own app, never changes your `PATH`, and leaves T3 Code's `t3` command alone.
+
 ## Alongside T3 Code
 
-You can keep T3 Code installed. R3 Code is a separate app with its own data in `~/.r3-code` and its own local port (3774), so the two never share or overwrite each other's state.
+You can keep T3 Code installed. R3 Code is a separate app with its own data in `~/.r3-code` (`%USERPROFILE%\.r3-code` on Windows) and its own local port (3774), so the two never share or overwrite each other's state.
 
 ## What Bots add
 
