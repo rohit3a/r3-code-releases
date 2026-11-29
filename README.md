@@ -2,7 +2,7 @@
 
 R3 Code is an unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code) that adds **Bots**: persistent agents with their own thread, memory, playbooks and schedules. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-Everything else is T3 Code: the same threads, projects and providers. The fork is kept in sync with T3 Code's nightly releases.
+Everything else is T3 Code: the same threads, projects and providers, plus T3 Connect for reaching your machine from your phone or another computer. The fork is kept in sync with T3 Code's nightly releases.
 
 ## Download (macOS)
 
@@ -33,6 +33,12 @@ The AppImage updates itself the same way the Mac app does.
 ## Alongside T3 Code
 
 You can keep T3 Code installed. R3 Code is a separate app with its own data in `~/.r3-code` (`%USERPROFILE%\.r3-code` on Windows) and its own local port (3774), so the two never share or overwrite each other's state.
+
+## T3 Connect
+
+Sign in from **Settings → Sign in to T3 Connect** with your T3 Connect account. R3 Code signs in with an email code: GitHub, Google, Apple and Microsoft sign-in and passkeys aren't offered, because T3's sign-in service returns those only to the official T3 Code app.
+
+R3 Code keeps its own T3 Connect sign-in, in its own Keychain or keyring entry ("R3 Code Safe Storage"), and never reads T3 Code's.
 
 ## What Bots add
 
