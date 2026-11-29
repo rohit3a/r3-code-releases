@@ -91,6 +91,10 @@ jobs:
       - name: Install the release script's dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # The compatibility gate's browser tests run in Playwright's headless Chromium.
+      - name: Install Playwright's Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
       - name: Build, smoke-test and draft the Linux set
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,6 +129,9 @@ jobs:
         run: |
           npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install Playwright's Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
 
       # Builds and verifies only; the draft step below uploads once the Linux job made the draft,
       # so two jobs never race to create it.
@@ -339,6 +346,11 @@ jobs:
         run: |
           npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
+
+      - name: Install Playwright's Chromium and libsecret
+        run: |
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          sudo apt-get install -y -qq libsecret-1-dev >/dev/null
 
       - name: Run every test
         run: pnpm run test
